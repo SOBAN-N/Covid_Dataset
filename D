@@ -1,0 +1,327 @@
+
+#include <iostream>
+#include <vector>
+#include <string>
+#include <fstream>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
+#include <thread>
+#include <chrono>
+#include <limits>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+using namespace std;
+
+struct Alarm {
+    int id;
+    int hour;
+    int minute;
+    bool enabled;
+    bool triggeredToday = false;
+    time_t snoozeUntil = 0;
+};
+
+vector<Alarm> alarms;
+const string FILE_NAME = "data/alarms.txt";
+
+// Get current local time
+tm getCurrentTime() {
+    time_t now = time(nullptr);
+    tm local{};
+
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+
+    return local;
+}
+
+// Display clock
+void displayClock() {
+    tm current = getCurrentTime();
+
+    cout << "\nCurrent Time: "
+         << put_time(&current, "%H:%M:%S")
+         << "\n";
+}
+
+// Save alarms
+void saveAlarms() {
+    ofstream file(FILE_NAME);
+
+    if (!file) {
+        cout << "Unable to save alarms.\n";
+        return;
+    }
+
+    for (const auto& a : alarms) {
+        file << a.id << " "
+             << a.hour << " "
+             << a.minute << " "
+             << a.enabled << "\n";
+    }
+}
+
+// Load alarms
+void loadAlarms() {
+    ifstream file(FILE_NAME);
+
+    if (!file) return;
+
+    Alarm a;
+
+    while (file >> a.id >> a.hour
+                >> a.minute >> a.enabled) {
+
+        if (a.hour >= 0 && a.hour < 24 &&
+            a.minute >= 0 && a.minute < 60) {
+
+            a.triggeredToday = false;
+            a.snoozeUntil = 0;
+            alarms.push_back(a);
+        }
+    }
+}
+
+// Play alarm sound
+void playSound() {
+#ifdef _WIN32
+    for (int i = 0; i < 5; i++) {
+        Beep(1000, 500);
+        this_thread::sleep_for(chrono::milliseconds(200));
+    }
+#else
+    cout << "\a";
+    cout.flush();
+#endif
+}
+
+// Add alarm
+void addAlarm() {
+    int hour, minute;
+
+    cout << "\nEnter hour (0-23): ";
+    if (!(cin >> hour)) {
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        cout << "Invalid input.\n";
+        return;
+    }
+
+    cout << "Enter minute (0-59): ";
+    if (!(cin >> minute)) {
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        cout << "Invalid input.\n";
+        return;
+    }
+
+    if (hour < 0 || hour > 23 ||
+        minute < 0 || minute > 59) {
+        cout << "Invalid alarm time.\n";
+        return;
+    }
+
+    int newId = 1;
+
+    for (const auto& a : alarms) {
+        if (a.id >= newId) newId = a.id + 1;
+    }
+
+    alarms.push_back({newId, hour, minute, true});
+
+    saveAlarms();
+
+    cout << "Alarm added successfully!\n";
+}
+
+// Display alarms
+void displayAlarms() {
+    cout << "\n------ ALARM LIST ------\n";
+
+    if (alarms.empty()) {
+        cout << "No alarms configured.\n";
+        return;
+    }
+
+    for (const auto& a : alarms) {
+        cout << "ID: " << a.id
+             << " | Time: "
+             << setw(2) << setfill('0') << a.hour
+             << ":"
+             << setw(2) << a.minute
+             << " | Status: "
+             << (a.enabled ? "ON" : "OFF")
+             << setfill(' ') << "\n";
+    }
+}
+
+// Enable or disable alarm
+void toggleAlarm() {
+    int id;
+
+    cout << "Enter alarm ID: ";
+    if (!(cin >> id)) {
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        return;
+    }
+
+    for (auto& a : alarms) {
+        if (a.id == id) {
+            a.enabled = !a.enabled;
+            saveAlarms();
+
+            cout << "Alarm status changed.\n";
+            return;
+        }
+    }
+
+    cout << "Alarm not found.\n";
+}
+
+// Delete alarm
+void deleteAlarm() {
+    int id;
+
+    cout << "Enter alarm ID: ";
+    if (!(cin >> id)) {
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+        return;
+    }
+
+    for (auto it = alarms.begin(); it != alarms.end(); ++it) {
+        if (it->id == id) {
+            alarms.erase(it);
+            saveAlarms();
+            cout << "Alarm deleted.\n";
+            return;
+        }
+    }
+
+    cout << "Alarm not found.\n";
+}
+
+// Snooze active alarm
+void snoozeAlarm(Alarm& alarm) {
+    alarm.snoozeUntil = time(nullptr) + 300;
+    alarm.triggeredToday = true;
+
+    cout << "\nAlarm snoozed for 5 minutes.\n";
+}
+
+// Alarm monitoring
+void monitorAlarms() {
+    cout << "\nAlarm monitoring started.\n";
+    cout << "Press ENTER to stop monitoring.\n";
+
+    // Monitoring runs until the user chooses to exit.
+    while (true) {
+        tm current = getCurrentTime();
+        time_t now = time(nullptr);
+
+        for (auto& a : alarms) {
+
+            if (!a.enabled) continue;
+
+            bool normalAlarm =
+                current.tm_hour == a.hour &&
+                current.tm_min == a.minute &&
+                current.tm_sec == 0;
+
+            bool snoozedAlarm =
+                a.snoozeUntil != 0 &&
+                now >= a.snoozeUntil;
+
+            if (normalAlarm || snoozedAlarm) {
+
+                a.snoozeUntil = 0;
+                a.triggeredToday = true;
+
+                cout << "\n\n*** ALARM RINGING! ***\n";
+                cout << "Alarm ID: " << a.id << "\n";
+
+                playSound();
+
+                cout << "1. Snooze 5 minutes\n";
+                cout << "2. Stop alarm\n";
+                cout << "Select: ";
+
+                int choice;
+
+                if (cin >> choice) {
+                    if (choice == 1) {
+                        snoozeAlarm(a);
+                    } else {
+                        cout << "Alarm stopped.\n";
+                    }
+                } else {
+                    cin.clear();
+                    cout << "Invalid choice. Alarm stopped.\n";
+                }
+
+                cin.ignore(
+                    numeric_limits<streamsize>::max(), '\n'
+                );
+            }
+        }
+
+        this_thread::sleep_for(chrono::seconds(1));
+    }
+}
+
+int main() {
+    loadAlarms();
+
+    int choice;
+
+    do {
+        cout << "\n==============================\n";
+        cout << "       SMART ALARM SYSTEM\n";
+        cout << "==============================\n";
+
+        displayClock();
+
+        cout << "\n1. Add Alarm\n";
+        cout << "2. Display Alarms\n";
+        cout << "3. Enable/Disable Alarm\n";
+        cout << "4. Delete Alarm\n";
+        cout << "5. Start Alarm Monitoring\n";
+        cout << "0. Exit\n";
+
+        cout << "\nEnter choice: ";
+
+        if (!(cin >> choice)) {
+            cin.clear();
+            cin.ignore(
+                numeric_limits<streamsize>::max(), '\n'
+            );
+            cout << "Invalid input.\n";
+            continue;
+        }
+
+        switch (choice) {
+            case 1: addAlarm(); break;
+            case 2: displayAlarms(); break;
+            case 3: toggleAlarm(); break;
+            case 4: deleteAlarm(); break;
+            case 5: monitorAlarms(); break;
+            case 0:
+                saveAlarms();
+                cout << "Smart Alarm System closed.\n";
+                break;
+            default:
+                cout << "Invalid option.\n";
+        }
+
+    } while (choice != 0);
+
+    return 0;
+}
