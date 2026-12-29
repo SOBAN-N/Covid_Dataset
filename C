@@ -1,0 +1,322 @@
+
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <iomanip>
+#include <limits>
+#include <sstream>
+
+using namespace std;
+
+struct Student {
+    int rollNo;
+    string name;
+    string department;
+    float marks;
+};
+
+const string FILE_NAME = "data/students.txt";
+
+vector<Student> students;
+
+// Read a valid integer
+int readInt(const string& message) {
+    int value;
+
+    while (true) {
+        cout << message;
+
+        if (cin >> value) {
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            return value;
+        }
+
+        cout << "Invalid input. Enter a number.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+// Read a valid floating-point number
+float readMarks() {
+    float marks;
+
+    while (true) {
+        cout << "Enter marks (0-100): ";
+
+        if (cin >> marks && marks >= 0 && marks <= 100) {
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            return marks;
+        }
+
+        cout << "Invalid marks. Try again.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+// Save student records
+void saveData() {
+    ofstream file(FILE_NAME);
+
+    if (!file) {
+        cout << "Error: Could not save data.\n";
+        return;
+    }
+
+    for (const Student& s : students) {
+        file << s.rollNo << "|"
+             << s.name << "|"
+             << s.department << "|"
+             << s.marks << "\n";
+    }
+
+    cout << "Data saved successfully!\n";
+}
+
+// Load student records
+void loadData() {
+    ifstream file(FILE_NAME);
+
+    if (!file) return;
+
+    string line;
+
+    while (getline(file, line)) {
+        stringstream ss(line);
+        string roll, name, department, marks;
+
+        if (getline(ss, roll, '|') &&
+            getline(ss, name, '|') &&
+            getline(ss, department, '|') &&
+            getline(ss, marks)) {
+
+            try {
+                Student s;
+                size_t pos;
+
+                s.rollNo = stoi(roll, &pos);
+                if (pos != roll.size()) continue;
+
+                s.marks = stof(marks, &pos);
+                if (pos != marks.size() ||
+                    s.marks < 0 || s.marks > 100) continue;
+
+                s.name = name;
+                s.department = department;
+
+                bool duplicate = false;
+
+                for (const Student& existing : students) {
+                    if (existing.rollNo == s.rollNo) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (!duplicate && !name.empty() &&
+                    !department.empty()) {
+                    students.push_back(s);
+                }
+            }
+            catch (...) {
+                // Ignore malformed records
+            }
+        }
+    }
+}
+
+// Check whether a roll number exists
+bool rollExists(int rollNo) {
+    for (const Student& s : students) {
+        if (s.rollNo == rollNo) return true;
+    }
+
+    return false;
+}
+
+// Display all student records
+void displayStudents() {
+    if (students.empty()) {
+        cout << "\nNo student records found.\n";
+        return;
+    }
+
+    cout << "\n"
+         << left << setw(12) << "Roll No"
+         << setw(25) << "Name"
+         << setw(20) << "Department"
+         << setw(10) << "Marks" << "\n";
+
+    cout << string(67, '-') << "\n";
+
+    for (const Student& s : students) {
+        cout << left << setw(12) << s.rollNo
+             << setw(25) << s.name
+             << setw(20) << s.department
+             << fixed << setprecision(2)
+             << s.marks << "\n";
+    }
+}
+
+// Add a student
+void addStudent() {
+    Student s;
+
+    cout << "\n--- Add Student ---\n";
+
+    s.rollNo = readInt("Enter roll number: ");
+
+    if (rollExists(s.rollNo)) {
+        cout << "Roll number already exists!\n";
+        return;
+    }
+
+    cout << "Enter student name: ";
+    getline(cin, s.name);
+
+    cout << "Enter department: ";
+    getline(cin, s.department);
+
+    if (s.name.empty() || s.department.empty() ||
+        s.name.find('|') != string::npos ||
+        s.department.find('|') != string::npos) {
+        cout << "Invalid name or department.\n";
+        return;
+    }
+
+    s.marks = readMarks();
+
+    students.push_back(s);
+    saveData();
+
+    cout << "Student added successfully!\n";
+}
+
+// Search student
+void searchStudent() {
+    int roll = readInt("\nEnter roll number to search: ");
+
+    for (const Student& s : students) {
+        if (s.rollNo == roll) {
+            cout << "\nStudent Found!\n";
+            cout << "Name       : " << s.name << "\n";
+            cout << "Department : " << s.department << "\n";
+            cout << "Marks      : " << s.marks << "\n";
+            return;
+        }
+    }
+
+    cout << "Student not found.\n";
+}
+
+// Update student
+void updateStudent() {
+    int roll = readInt("\nEnter roll number to update: ");
+
+    for (Student& s : students) {
+        if (s.rollNo == roll) {
+            cout << "Enter new name: ";
+            getline(cin, s.name);
+
+            cout << "Enter new department: ";
+            getline(cin, s.department);
+
+            if (s.name.empty() || s.department.empty() ||
+                s.name.find('|') != string::npos ||
+                s.department.find('|') != string::npos) {
+                cout << "Invalid information. Update cancelled.\n";
+                return;
+            }
+
+            s.marks = readMarks();
+
+            saveData();
+            cout << "Student updated successfully!\n";
+            return;
+        }
+    }
+
+    cout << "Student not found.\n";
+}
+
+// Delete student
+void deleteStudent() {
+    int roll = readInt("\nEnter roll number to delete: ");
+
+    for (auto it = students.begin(); it != students.end(); ++it) {
+        if (it->rollNo == roll) {
+            students.erase(it);
+            saveData();
+
+            cout << "Student deleted successfully!\n";
+            return;
+        }
+    }
+
+    cout << "Student not found.\n";
+}
+
+// Calculate class average
+void calculateAverage() {
+    if (students.empty()) {
+        cout << "No records available.\n";
+        return;
+    }
+
+    float total = 0;
+
+    for (const Student& s : students) {
+        total += s.marks;
+    }
+
+    cout << fixed << setprecision(2);
+    cout << "\nClass Average: "
+         << total / students.size() << "/100\n";
+}
+
+// Main menu
+int main() {
+    loadData();
+
+    int choice;
+
+    do {
+        cout << "\n====================================\n";
+        cout << "     STUDENT MANAGEMENT SYSTEM\n";
+        cout << "====================================\n";
+
+        cout << "1. Add Student\n";
+        cout << "2. Display Students\n";
+        cout << "3. Search Student\n";
+        cout << "4. Update Student\n";
+        cout << "5. Delete Student\n";
+        cout << "6. Calculate Class Average\n";
+        cout << "7. Save Data\n";
+        cout << "0. Exit\n";
+
+        cout << "====================================\n";
+
+        choice = readInt("Enter your choice: ");
+
+        switch (choice) {
+            case 1: addStudent(); break;
+            case 2: displayStudents(); break;
+            case 3: searchStudent(); break;
+            case 4: updateStudent(); break;
+            case 5: deleteStudent(); break;
+            case 6: calculateAverage(); break;
+            case 7: saveData(); break;
+            case 0:
+                saveData();
+                cout << "Thank you for using the system!\n";
+                break;
+            default:
+                cout << "Invalid choice. Try again.\n";
+        }
+
+    } while (choice != 0);
+
+    return 0;
+}
